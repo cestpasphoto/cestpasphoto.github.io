@@ -1,6 +1,3 @@
-// Default number of Monte Carlo Tree Search simulations for the AI
-const numMCTSSims = 25;
-
 // Mappings for UI text descriptors based on internal action indices
 const actionsDescr = [
   'Attack one of the highlighted areas (dash means dice needed)', // "attackBtn" 0

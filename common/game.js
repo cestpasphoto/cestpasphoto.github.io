@@ -22,7 +22,7 @@ document.addEventListener('alpine:init', () => {
         winners: [],
         editMode: 0,
         canUndo: false,
-        numMCTSSims: numMCTSSims,
+        numMCTSSims: 0,   // set from the model JSON (applyLevels)
         
         // --- Game-Specific Data ---
         view: {}, // Replaced 'cells'. Python injects what it wants here.
@@ -96,6 +96,44 @@ async function loadONNX() {
     }
 }
 
+/* ======================== */
+/* ===== EVAL PROFILE ===== */
+/* ======================== */
+
+// Search profile of the network (required): model_*.json next to the ONNX file, written by checkpoint_tool.py --onnx
+// from the 'eval' key of the checkpoint (tune_eval.py). It sets the levels of the menu and the MCTS parameters.
+const EVAL_KEYS = ['numMCTSSims', 'cpuct', 'fpu', 'fpu_root', 'universes'];
+
+async function loadEvalProfile() {
+    const url = defaultModelFileName.replace(/\.onnx$/, '.json');
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`AI profile ${url} not found (HTTP ${response.status})`);
+    const profile = (await response.json()).eval;
+    const missing = EVAL_KEYS.filter(k => !(profile && k in profile));
+    if (missing.length) throw new Error(`AI profile ${url}: missing ${missing.join(', ')}`);
+    return profile;
+}
+
+// Levels around Native: 2 above (x2, x4), 4 below (/2 to /16)
+const LEVELS = [[4, 'God-like'], [2, 'Boosted'], [1, 'Native'],
+                [1 / 2, 'Medium'], [1 / 4, 'Easy'], [1 / 8, 'Easier'], [1 / 16, 'Come on']];
+
+function applyLevels(native) {
+    const select = [...document.querySelectorAll('select')]
+        .find(s => s.getAttribute('x-model.number') === '$store.game.numMCTSSims');
+    if (!select) throw new Error('level menu not found (select bound to $store.game.numMCTSSims)');
+    if (!(native > 0)) throw new Error(`invalid Native level ${native}`);
+    const levels = LEVELS.map(([f, name]) => [Math.max(1, Math.round(native * f)), name]);
+    const group = (label, items) => `<optgroup label="${label}">`
+        + items.map(([v, name]) => `<option value="${v}">${name}</option>`).join('') + '</optgroup>';
+    select.innerHTML = group('Above optimal', levels.slice(0, 2)) + group('Native level', levels.slice(2, 3))
+        + group('Sub optimal levels', levels.slice(3));
+    // default level: Easy (Native / 4)
+    const easy = levels.find(([, name]) => name === 'Easy')[0];
+    Alpine.store('game').numMCTSSims = easy;
+    select.value = String(easy);
+}
+
 /* =================== */
 /* ===== PYODIDE ===== */
 /* =================== */
@@ -125,11 +163,17 @@ for filename_in, filename_out in files:
         Alpine.store('game').loadingMessage = "Loading Neural Network...";
         await loadONNX();
 
+        const profile = await loadEvalProfile();
+        // read by proxy.py at import
+        globalThis.gameConfig = Object.assign(globalThis.gameConfig || {}, { MCTS: {
+            cpuct: profile.cpuct, fpu: profile.fpu, fpu_root: profile.fpu_root, universes: profile.universes } });
+        applyLevels(profile.numMCTSSims);
+
         Alpine.store('game').loadingMessage = "Starting Game...";
         await pyodide.runPythonAsync(`import proxy`);
         pyProxy = pyodide.pyimport("proxy");
         
-        const sims = (typeof numMCTSSims !== 'undefined') ? numMCTSSims : 50;
+        const sims = Alpine.store('game').numMCTSSims;
         let initialStateJson = pyProxy.init_game(sims);
         
         Alpine.store('game').isLoading = false;
@@ -175,7 +219,7 @@ function is_nextplayer_human() {
 async function handle_reset() {
     if (Alpine.store('game').isLoading || Alpine.store('game').isThinking) return;
     try {
-        const sims = (typeof numMCTSSims !== 'undefined') ? numMCTSSims : 50;
+        const sims = Alpine.store('game').numMCTSSims;
         let json = pyProxy.init_game(sims);
         update_store(json);
     } catch (e) {

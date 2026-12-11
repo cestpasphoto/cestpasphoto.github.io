@@ -108,18 +108,7 @@
   <button class="ui basic icon button" title="New game" @click="ui_newGame()"><i class="file outline icon"></i></button>
   <h1>Azul <span class="ai">with AI</span></h1>
   <select x-model.number="$store.game.numMCTSSims" @change="$store.game.changeDifficulty()" title="AI level">
-    <optgroup label="Above optimal">
-    <option value="1600">Boosted</option>
-    </optgroup>
-    <optgroup label="Level used during training">
-    <option value="800">Native</option>
-    </optgroup>
-    <optgroup label="Sub optimal levels">
-    <option value="200">Medium</option>
-    <option value="50" selected>Easy</option>
-    <option value="12">Easier</option>
-    <option value="3">Come on</option>
-    </optgroup>
+    <!-- levels generated from the model JSON (common/game.js, applyLevels) -->
   </select>
   <select @change="$store.game.setGameMode($event.target.value)" title="Who plays">
     <option value="P0" selected>You vs AI</option>

@@ -11,9 +11,6 @@ const list_of_files = [
 const sizeCB = [1, 9, 9, 4]; // (Batch, H, W, Channels)
 const sizeV = [1, onnxOutputSize]; // 3402
 
-// Default number of MCTS simulations
-const numMCTSSims = 50;
-
 // Colors matching the classic game: Black (Player 0) and White (Player 1)
 const colors = {
     '-1': 'transparent', // Empty cell

@@ -9,9 +9,6 @@ const list_of_files = [
   ['catan/proxy.py', 'proxy.py'],
 ];
 
-// Default number of MCTS simulations (must match the option selected in catan.html)
-const numMCTSSims = 50;
-
 
 /* ========================= */
 /* ===== Store access  ===== */

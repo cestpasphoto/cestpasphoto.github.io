@@ -6,13 +6,15 @@ from AkropolisConstants import N_PLAYERS   # read from globalThis.gameConfig at 
 from AkropolisGame import AkropolisGame as Game
 
 
-# MCTS arguments of the page: common part, then one profile per value of N_PLAYERS (checked by make_web_py.py)
+# MCTS arguments of the page: common part, then the search profile of the network (cpuct, fpu, fpu_root, universes),
+# required: model_*.json next to the ONNX file (written by checkpoint_tool.py --onnx), passed by the page in
+# globalThis.gameConfig.MCTS before `import proxy`. The number of simulations comes from the level menu.
 MCTS_COMMON = dict(prob_fullMCTS=1., forced_playouts=False, no_mem_optim=False)
-MCTS_PROFILES = {
-    2: dict(fpu=0.1, fpu_root=0., cpuct=1.25, universes=1),
-    3: dict(fpu=0.1, fpu_root=0., cpuct=1.25, universes=1),
-    4: dict(fpu=0.1, fpu_root=0., cpuct=1.25, universes=1),
-}
+import js
+if getattr(js.gameConfig, 'MCTS', None) is None:
+    raise RuntimeError('globalThis.gameConfig.MCTS (model JSON) must be set by the page before importing proxy')
+MCTS_PROFILE = js.gameConfig.MCTS.to_py() if hasattr(js.gameConfig.MCTS, 'to_py') else dict(js.gameConfig.MCTS)
+MCTS_PROFILE = {k: MCTS_PROFILE[k] for k in ('cpuct', 'fpu', 'fpu_root', 'universes')}
 
 
 class dotdict(dict):
@@ -29,7 +31,7 @@ def init_game(numMCTSSims):
     g = Game()
     board = g.getInitBoard()
     
-    mcts_args = dotdict(MCTS_COMMON, numMCTSSims=numMCTSSims, **MCTS_PROFILES[N_PLAYERS])
+    mcts_args = dotdict(MCTS_COMMON, numMCTSSims=numMCTSSims, **MCTS_PROFILE)
 
     mcts = MCTS(g, None, mcts_args)
     player = 0

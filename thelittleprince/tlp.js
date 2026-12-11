@@ -8,9 +8,6 @@ const list_of_files = [
   ['thelittleprince/proxy.py', 'proxy.py'],
 ];
 
-// Default number of MCTS simulations (must match the option selected in tlp.html)
-const numMCTSSims = 25;
-
 
 /* ========================= */
 /* ===== Store access  ===== */

@@ -36,10 +36,11 @@ globalThis.gameConfig = {NAME: n} must be set by the page before `import proxy`;
 the page never falls back silently on a default. Constants derived from NAME at
 import time are therefore always consistent.
 
-proxy.py defines its MCTS arguments per configuration value, checked for every
-value of --players (or the fixed value of the constant without --players):
-    MCTS_PROFILES = {2: dict(cpuct=..., fpu=..., universes=...), 3: ...}
-    mcts_args = dotdict(MCTS_COMMON, numMCTSSims=..., **MCTS_PROFILES[NUMBER_PLAYERS])
+proxy.py takes the search profile of the network from the page, which reads it
+from the model JSON (model_*.json next to the ONNX file, written by
+checkpoint_tool.py --onnx); it never writes cpuct / fpu / fpu_root / universes:
+    MCTS_PROFILE = ... js.gameConfig.MCTS ...   (required, error if missing)
+    mcts_args = dotdict(MCTS_COMMON, numMCTSSims=..., **MCTS_PROFILE)
 
 proxy.py is web-only and never written. A `self.args.*` key read by MCTS but not
 set by proxy.py takes the default of the framework's main.py (add_argument), which
@@ -83,6 +84,7 @@ WEB_REQUIRED = {'prob_fullMCTS': 1.0, 'forced_playouts': False}
 SELFPLAY_KWARGS = ('dirichlet_noise', 'is_selfplay')
 # MCTS arguments only read by those features: any value works, main.py's default
 # is a placeholder so that the attribute exists.
+EVAL_PROFILE_KEYS = ('cpuct', 'fpu', 'fpu_root', 'universes')   # from the model JSON, never in proxy.py
 TRAINING_ONLY_ARGS = ('dirichletAlpha', 'temperature', 'ratio_fullMCTS', 'forced_playouts_k')
 # numba names with a pure-Python equivalent
 NUMBA_SHIMS = {'prange': 'range', 'literal_unroll': '(lambda x: x)'}
@@ -765,39 +767,22 @@ def check_proxy(text, files, src, mcts, defaults, config_values, config_var, pro
                 if k.arg in SELFPLAY_KWARGS and not (isinstance(k.value, ast.Constant) and k.value.value is False):
                     errors.append(f'line {c.lineno}: MCTS({k.arg}={ast.unparse(k.value)}), the page needs False')
 
-    # 3. MCTS_PROFILES: one entry per configuration value
-    profiles = [n for n in tree.body if isinstance(n, ast.Assign)
-                and any(isinstance(t, ast.Name) and t.id == 'MCTS_PROFILES' for t in n.targets)]
-    if len(profiles) != 1 or not isinstance(profiles[0].value, ast.Dict):
-        errors.append('expected one module-level "MCTS_PROFILES = {<config value>: dict(...), ...}" dict literal')
-    else:
-        keys = []
-        for k in profiles[0].value.keys:
-            if not (isinstance(k, ast.Constant) and isinstance(k.value, int)):
-                errors.append(f'line {profiles[0].lineno}: MCTS_PROFILES key {ast.unparse(k)} is not an int literal')
-            else:
-                keys.append(k.value)
-        if config_values is not None and sorted(keys) != sorted(config_values):
-            errors.append(f'MCTS_PROFILES keys {sorted(keys)} differ from the configuration values '
-                          f'{sorted(config_values)}')
-        uses = [n for n in ast.walk(tree) if isinstance(n, ast.Subscript) and isinstance(n.value, ast.Name)
-                and n.value.id == 'MCTS_PROFILES' and isinstance(n.ctx, ast.Load)]
-        if not uses:
-            errors.append('MCTS_PROFILES is never used (expected MCTS_PROFILES[<constant>])')
-        defined = _star_names(tree, files)
-        for u in uses:
-            root = u.slice
-            while isinstance(root, ast.Attribute):
-                root = root.value
-            if isinstance(root, ast.Name) and root.id not in defined:
-                errors.append(f'line {u.lineno}: MCTS_PROFILES[{ast.unparse(u.slice)}]: {root.id} is not defined '
-                              f'in proxy.py (import it, e.g. from <module> import {root.id})')
-            # the key must be the configuration constant itself (NAME or module.NAME)
-            key = u.slice.id if isinstance(u.slice, ast.Name) else \
-                  u.slice.attr if isinstance(u.slice, ast.Attribute) else None
-            if profile_var and key != profile_var:
-                errors.append(f'line {u.lineno}: MCTS_PROFILES[{ast.unparse(u.slice)}]: the profiles are keyed by '
-                              f'{profile_var}, index them with it (MCTS_PROFILES[{profile_var}])')
+    # 3. search profile: from the model JSON (globalThis.gameConfig.MCTS), never written in proxy.py
+    if any(isinstance(n, ast.Name) and n.id == 'MCTS_PROFILES' for n in ast.walk(tree)):
+        errors.append('MCTS_PROFILES is obsolete: the search profile comes from the model JSON '
+                      '(MCTS_PROFILE = ... js.gameConfig.MCTS ...)')
+    for k in EVAL_PROFILE_KEYS:
+        for v in settings.get(k, []):
+            errors.append(f'line {v.lineno}: {k} = {ast.unparse(v)} written in proxy.py: it comes from the model JSON')
+    reads_json = any(isinstance(n, ast.Attribute) and n.attr == 'MCTS' and isinstance(n.value, ast.Attribute)
+                     and n.value.attr == 'gameConfig' for n in ast.walk(tree))
+    spreads = any(isinstance(n, ast.keyword) and n.arg is None and isinstance(n.value, ast.Name)
+                  and n.value.id == 'MCTS_PROFILE' for n in ast.walk(tree))
+    if not (reads_json and spreads):
+        errors.append('expected MCTS_PROFILE read from js.gameConfig.MCTS and passed as **MCTS_PROFILE to the '
+                      'MCTS arguments')
+    for k in EVAL_PROFILE_KEYS:   # set at run time from the JSON
+        settings[k] = []
 
     # 4. arguments read by MCTS: None is never a valid value (`None > 0` raises)
     read_keys = set(re.findall(r'self\.args\.(\w+)', mcts))

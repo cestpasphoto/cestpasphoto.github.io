@@ -12,9 +12,6 @@ const list_of_files = [
 const sizeCB = [1, 5, 5, 3];
 const sizeV = [1, onnxOutputSize];
 
-// Set the default number of Monte Carlo Tree Search simulations per move
-const numMCTSSims = 50;
-
 // Define the color mapping for UI rendering based on player IDs (-1 is empty)
 const colors = {'-1': 'black', '0': '#21BA45', '1': '#DB2828' };
 

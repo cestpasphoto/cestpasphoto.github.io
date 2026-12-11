@@ -96,19 +96,7 @@
           <div class="ui small form">
             <div class="field">
               <select x-model.number="$store.game.numMCTSSims" @change="$store.game.changeDifficulty()" class="ui dropdown">
-                <optgroup label="Above optimal">
-                <option value="6400">God-like</option>
-                <option value="3200">Boosted</option>
-                </optgroup>
-                <optgroup label="Level used during training">
-                <option value="800">Native</option>
-                </optgroup>
-                <optgroup label="Sub optimal levels">
-                <option value="200">Easy</option>
-                <option value="10">Easier</option>
-                <option value="50" selected>Very easy</option>
-                <option value="15">Come on</option>
-                </optgroup>
+                <!-- levels generated from the model JSON (common/game.js, applyLevels) -->
               </select>
             </div>
           </div>

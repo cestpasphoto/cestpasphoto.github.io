@@ -9,9 +9,6 @@ const list_of_files = [
   ['azul/proxy.py', 'proxy.py'],
 ];
 
-// Default number of MCTS simulations (must match the option selected in azul.html)
-const numMCTSSims = 50;
-
 
 /* ========================= */
 /* ===== Store access  ===== */

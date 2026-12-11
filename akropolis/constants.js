@@ -5,7 +5,6 @@
 const numPlayers = +new URLSearchParams(window.location.search).get('players') || 2;
 // Read by the Python engine when its constants module is imported: must be set before `import proxy`
 globalThis.gameConfig = { N_PLAYERS: numPlayers };
-const numMCTSSims = 50;
 
 const defaultModelFileName = `./akropolis/model_${numPlayers}pl.onnx`;
 

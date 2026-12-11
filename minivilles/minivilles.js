@@ -8,9 +8,6 @@ const list_of_files = [
   ['minivilles/proxy.py', 'proxy.py'],
 ];
 
-// Default number of MCTS simulations (must match the option selected in minivilles.html)
-const numMCTSSims = 25;
-
 
 /* ========================= */
 /* ===== Store access  ===== */

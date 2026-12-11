@@ -5,13 +5,15 @@ from SplendorGame import SplendorGame as Game, NUMBER_PLAYERS
 from SplendorLogic import np_all_cards_1, np_all_cards_2, np_all_cards_3, np_all_nobles
 from SplendorLogicNumba import my_packbits, my_unpackbits
 
-# MCTS arguments: common part, then one profile per number of players
+# MCTS arguments of the page: common part, then the search profile of the network (cpuct, fpu, fpu_root, universes),
+# required: model_*.json next to the ONNX file (written by checkpoint_tool.py --onnx), passed by the page in
+# globalThis.gameConfig.MCTS before `import proxy`. The number of simulations comes from the level menu.
 MCTS_COMMON = dict(prob_fullMCTS=1., forced_playouts=False, no_mem_optim=False)
-MCTS_PROFILES = {
-    2: dict(fpu=0.1, fpu_root=0., cpuct=0.8 , universes=1),
-    3: dict(fpu=0.1, fpu_root=0., cpuct=0.8, universes=1),
-    4: dict(fpu=0.1, fpu_root=0., cpuct=0.8, universes=1),
-}
+import js
+if getattr(js.gameConfig, 'MCTS', None) is None:
+    raise RuntimeError('globalThis.gameConfig.MCTS (model JSON) must be set by the page before importing proxy')
+MCTS_PROFILE = js.gameConfig.MCTS.to_py() if hasattr(js.gameConfig.MCTS, 'to_py') else dict(js.gameConfig.MCTS)
+MCTS_PROFILE = {k: MCTS_PROFILE[k] for k in ('cpuct', 'fpu', 'fpu_root', 'universes')}
 
 class dotdict(dict):
     def __getattr__(self, name):
@@ -28,7 +30,7 @@ def init_game(numMCTSSims):
     g = Game()
     board = g.getInitBoard()
 
-    mcts_args = dotdict(MCTS_COMMON, numMCTSSims=numMCTSSims, **MCTS_PROFILES[NUMBER_PLAYERS])
+    mcts_args = dotdict(MCTS_COMMON, numMCTSSims=numMCTSSims, **MCTS_PROFILE)
 
     mcts = MCTS(g, None, mcts_args)
     player = 0

@@ -32,13 +32,15 @@ from TLPLogicNumba import (Board, my_unpackbits, int8_to_uint, slots_in_planet, 
                            SNAKE, SHEEP_WHITE, SHEEP_GREY, SHEEP_BROWN, CARD_TYPE, EMPTY, CORNER, NB_CARD_TYPES)
 
 
-# MCTS arguments of the page: common part, then one profile per value of NUMBER_PLAYERS (checked by make_web_py.py)
+# MCTS arguments of the page: common part, then the search profile of the network (cpuct, fpu, fpu_root, universes),
+# required: model_*.json next to the ONNX file (written by checkpoint_tool.py --onnx), passed by the page in
+# globalThis.gameConfig.MCTS before `import proxy`. The number of simulations comes from the level menu.
 MCTS_COMMON = dict(prob_fullMCTS=1., forced_playouts=False, no_mem_optim=False)
-MCTS_PROFILES = {
-    3: dict(fpu=0.1, fpu_root=0., cpuct=1.25, universes=1),
-    4: dict(fpu=0.1, fpu_root=0., cpuct=1.25, universes=1),
-    5: dict(fpu=0.1, fpu_root=0., cpuct=1.25, universes=1),
-}
+import js
+if getattr(js.gameConfig, 'MCTS', None) is None:
+    raise RuntimeError('globalThis.gameConfig.MCTS (model JSON) must be set by the page before importing proxy')
+MCTS_PROFILE = js.gameConfig.MCTS.to_py() if hasattr(js.gameConfig.MCTS, 'to_py') else dict(js.gameConfig.MCTS)
+MCTS_PROFILE = {k: MCTS_PROFILE[k] for k in ('cpuct', 'fpu', 'fpu_root', 'universes')}
 
 
 class dotdict(dict):
@@ -80,7 +82,7 @@ def init_game(numMCTSSims):
     board = np.copy(g.getInitBoard())   # empty market: seat 0 opens by choosing a stack
     player = 0
     ply = 0
-    mcts_args = dotdict(MCTS_COMMON, numMCTSSims=numMCTSSims, **MCTS_PROFILES[NUMBER_PLAYERS])
+    mcts_args = dotdict(MCTS_COMMON, numMCTSSims=numMCTSSims, **MCTS_PROFILE)
     mcts = MCTS(g, None, mcts_args)
     history, events, next_id, marks, sel, end_announced = [], [], 1, [0] * P, None, False
     _ev('— New game —', k='turn')

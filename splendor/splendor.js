@@ -9,9 +9,6 @@ const list_of_files = [
   ['splendor/SplendorGame.py', 'SplendorGame.py'],
 ];
 
-// Default number of Monte Carlo Tree Search simulations determining the AI's base calculation depth.
-const numMCTSSims = 25;
-
 // Generates the SVG markup for a standard development card.
 // Handles point values, cost distribution, and visual overlays for selection states or previous actions.
 function ui_renderCard(card, selectionType, isLastAction, cssClass = 'svgL') {
