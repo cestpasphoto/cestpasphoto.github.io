@@ -118,7 +118,7 @@
             <button class="ui button" :class="ui_btnClass(3)" x-show="$store.game.extra.allowedBtns[3]" @click="$store.game.act('click_btn', 3)">Start depl</button>
             <button class="ui button" :class="ui_btnClass(10)" x-show="$store.game.extra.allowedBtns[10]" @click="$store.game.act('click_btn', 10)">Install lost tribe</button>
             
-            <button class="ui icon button" @click="$store.game.undo()" :disabled="!$store.game.canUndo"><i class="undo icon"></i></button>
+            <button class="ui icon button" @click="ui_undo()" :disabled="!$store.game.canUndo || $store.game.isThinking"><i class="undo icon"></i></button>
           </div>
           
           <button x-show="$store.game.isThinking" class="ui fluid active loading button">‌</button>
@@ -168,7 +168,7 @@
         <div class="item" id="playersArea">
           <template x-for="(player, pIdx) in $store.game.view.players" :key="'player-'+pIdx">
             <div>
-              <div class="ui large horizontal divider" x-html="(pIdx === 0 ? 'You' : 'AI ' + pIdx) + ' - ' + player.score + ' <i class=\'coins icon\'></i>'"></div>
+              <div class="ui large horizontal divider" x-html="($store.game.arePlayersHuman[pIdx] ? ($store.game.arePlayersHuman.filter(h => h).length === 1 ? 'You' : 'Player ' + pIdx) : 'AI ' + pIdx) + ' - ' + player.score + ' <i class=\'coins icon\'></i>'"></div>
               
               <template x-for="(ppl, pplIdx) in player.peoples" :key="'p'+pIdx+'-ppl'+pplIdx">
                 <div x-show="ppl[1] !== 0">

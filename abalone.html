@@ -55,7 +55,7 @@
     <div class="ui borderless menu">
         <div class="ui container">
             <div class="fitted item">
-                <button class="ui icon button" @click="$store.game.act('undo', $store.game.arePlayersHuman)" :disabled="!$store.game.canUndo" title="Undo">
+                <button class="ui icon button" @click="ui_undo()" :disabled="!$store.game.canUndo || $store.game.isThinking" title="Undo">
                     <i class="undo icon"></i>
                 </button>
                 <button class="ui icon button" @click="$store.game.reset()" title="Reset">

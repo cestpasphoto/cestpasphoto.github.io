@@ -147,7 +147,7 @@
         <div class="ui top attached tabular compact menu player-tabs-menu">
           <template x-for="(player, pIdx) in $store.game.view.players" :key="'tab-'+pIdx">
             <a class="item" style="padding: 0.8em 1em;" :class="{ 'active': activeTab === pIdx }" @click.prevent="activeTab = pIdx">
-               <span x-text="pIdx === 0 ? 'You' : 'P' + pIdx"></span>
+               <span x-text="($store.game.arePlayersHuman[pIdx] ? ($store.game.arePlayersHuman.filter(h => h).length === 1 ? 'You' : 'P' + pIdx) : 'AI ' + pIdx)"></span>
                <span style="margin-left: 5px; font-weight: bold; color: #d97706;">👑<span x-text="player.points"></span></span>
                <i x-show="pIdx === $store.game.currentPlayer" class="asterisk icon small red" style="margin-left:5px"></i>
             </a>
@@ -158,7 +158,7 @@
           <template x-for="(player, pIdx) in $store.game.view.players" :key="'city-'+pIdx">
             <div class="city-wrapper" :class="{ 'active-tab': activeTab === pIdx }">
               <div class="desktop-city-header">
-                <span x-text="pIdx === 0 ? 'Your City' : 'City P' + pIdx"></span> - 👑 <span x-text="player.points"></span>
+                <span x-text="($store.game.arePlayersHuman[pIdx] ? ($store.game.arePlayersHuman.filter(h => h).length === 1 ? 'Your City' : 'City P' + pIdx) : 'City AI ' + pIdx)"></span> - 👑 <span x-text="player.points"></span>
                 <i x-show="pIdx === $store.game.currentPlayer" class="asterisk icon small red"></i>
               </div>
 
@@ -199,14 +199,16 @@
                     <span class="score-badge" style="background-color: #64748b;" x-text="player.stones"></span>
                 </div>
 
+                <!-- undo stays available once the game is over -->
+                <template x-if="pIdx === $store.game.currentPlayer && !$store.game.isLoading">
+                    <button class="ui circular icon large button fab-undo" 
+                            @click.stop="ui_undo()" 
+                            :class="{ 'disabled': !$store.game.canUndo || $store.game.isThinking }">
+                        <i class="undo icon"></i>
+                    </button>
+                </template>
                 <template x-if="pIdx === $store.game.currentPlayer && !$store.game.gameEnded && !$store.game.isLoading">
                     <div>
-                        <button class="ui circular icon large button fab-undo" 
-                                @click.stop="$store.game.act('undo', $store.game.arePlayersHuman)" 
-                                :class="{ 'disabled': !$store.game.canUndo || $store.game.isThinking }">
-                            <i class="undo icon"></i>
-                        </button>
-                        
                         <button class="ui large button fab-confirm" 
                                 :disabled="!$store.game.extra.can_confirm || $store.game.isThinking"
                                 :class="$store.game.extra.can_confirm ? 'green' : 'black'"

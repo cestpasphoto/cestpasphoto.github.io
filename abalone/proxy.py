@@ -26,7 +26,7 @@ g = None
 board = None
 mcts = None
 player = 0
-history = []
+history = []         # snapshots taken before each human decision, never for an AI move
 valids = []
 game_result = [0] * 2
 
@@ -57,9 +57,8 @@ def init_game(numMCTSSims):
 
 
 def getNextState(action):
+    # Applies the chosen action (AI loop of game.js, or _human)
     global g, board, mcts, player, history, valids, game_result, previous_coords
-    
-    history.insert(0, [player, np.copy(board)])
     
     r, q, size, axis, d = logic._decode_action(action)
     previous_coords = []
@@ -83,30 +82,19 @@ def changeDifficulty(numMCTSSims):
     mcts.args.numMCTSSims = numMCTSSims
 
 
-def undo(arePlayersHuman=None):
-    global g, board, player, history, valids, game_result
-    
-    if interaction_step > 0:
-        _reset_interaction()
-        return get_render_state()
+def _human(action):
+    # A human decision: snapshot first (undo pops it), then play
+    history.append((np.copy(board), player, list(game_result), list(previous_coords)))
+    return getNextState(action)
 
-    def pop_one_state():
-        global board, player, valids, game_result
-        if len(history) > 0:
-            prev = history.pop(0)
-            player = prev[0]
-            board = prev[1]  
-            valids = g.getValidMoves(board, player)
-            game_result = [0] * 2
-            return True
-        return False
 
-    if pop_one_state():
-        if arePlayersHuman is not None:
-            while len(history) > 0 and not arePlayersHuman[player]:
-                pop_one_state()
-
-    _reset_interaction()
+def undo(*_):
+    # Pops the snapshot taken before the last human decision (AI moves since then are undone too)
+    global board, player, valids, game_result, previous_coords
+    if history:
+        board, player, game_result, previous_coords = history.pop()
+        valids = g.getValidMoves(board, player)
+    _reset_interaction(full_reset=False)
     return get_render_state()
 
 
@@ -126,8 +114,7 @@ def handle_action(actionName, *args):
     global interaction_step, selected_anchor, selected_group_size, selected_group_axis
     
     if actionName == "undo":
-        are_human = args[0] if len(args) > 0 else None
-        return undo(are_human)
+        return undo()
         
     if actionName == "click_cell":
         r, q = args[0], args[1]
@@ -157,7 +144,7 @@ def handle_action(actionName, *args):
 
         elif interaction_step == 1:
             if (r, q) == selected_anchor:
-                _reset_interaction()
+                _reset_interaction(full_reset=False)
             elif is_my_marble:
                 line_info = _get_line_info(selected_anchor[0], selected_anchor[1], r, q)
                 if line_info:
@@ -175,8 +162,8 @@ def handle_action(actionName, *args):
                 if d != -1:
                     action = logic._encode_action(selected_anchor[0], selected_anchor[1], 1, 0, d)
                     if valids[action]:
-                        return getNextState(action)
-                _reset_interaction()
+                        return _human(action)
+                _reset_interaction(full_reset=False)
 
         elif interaction_step == 2:
             if is_my_marble:
@@ -201,8 +188,8 @@ def handle_action(actionName, *args):
                                 dest_r = m_r + logic.DIRECTIONS[d_a][0]
                                 dest_q = m_q + logic.DIRECTIONS[d_a][1]
                                 if dest_r == r and dest_q == q:
-                                    return getNextState(a)
-                _reset_interaction()
+                                    return _human(a)
+                _reset_interaction(full_reset=False)
                 
         return get_render_state()
 
@@ -417,7 +404,7 @@ def get_render_state():
         'gameEnded': _end_game(),
         'winners': winners if _end_game() else [],
         'editMode': edit_mode,
-        'canUndo': (len(history) > 0 or interaction_step > 0),
+        'canUndo': len(history) > 0,
         'extra': {
             'p0_score': p0_score,
             'p1_score': p1_score,

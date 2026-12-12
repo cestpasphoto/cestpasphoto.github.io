@@ -111,3 +111,9 @@ window.addEventListener('load', () => {
         });
     })
 });
+// Undo stays available once the game is over (game.js's act() refuses it then)
+function ui_undo() {
+  const s = Alpine.store('game');
+  if (s.isLoading || s.isThinking || !s.canUndo) return;
+  update_store(pyProxy.handle_action('undo'));
+}

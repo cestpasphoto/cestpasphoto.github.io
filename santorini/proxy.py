@@ -26,7 +26,7 @@ g = None
 board = None
 mcts = None
 player = 0
-history = []
+history = []         # snapshots taken before each human decision, never for an AI move
 valids = []
 game_result = [0] * 2
 
@@ -42,7 +42,7 @@ use_power = False
 def init_game(numMCTSSims):
     # Initializes the game engine, MCTS, and global state variables
     global g, board, mcts, player, history, valids, game_result
-    global interaction_step, selected_worker_pos, selected_move_pos, edit_mode
+    global interaction_step, selected_worker_pos, selected_move_pos, edit_mode, use_power
 
     g = Game()
     board = g.getInitBoard()
@@ -54,16 +54,16 @@ def init_game(numMCTSSims):
     history = []
     valids = g.getValidMoves(board, player)
     game_result = [0] * 2
+    use_power = False
     
     _reset_interaction()
     return get_render_state()
 
 
 def getNextState(action):
-    # Applies the chosen action, updates history, and evaluates win conditions
+    # Applies the chosen action (AI loop of game.js, or _human) and evaluates win conditions
     global g, board, mcts, player, history, valids, game_result, previous_coords
     
-    history.insert(0, [player, np.copy(board)])
     previous_coords = _decode_coords_from_action(action)
     
     board, player = g.getNextState(board, player, action)
@@ -80,31 +80,20 @@ def changeDifficulty(numMCTSSims):
     mcts.args.numMCTSSims = numMCTSSims
 
 
-def undo(arePlayersHuman=None):
-    # Reverts the game state to the previous turn, optionally skipping AI turns
-    global g, board, player, history, valids, game_result
-    
-    if interaction_step > 0:
-        _reset_interaction()
-        return get_render_state()
+def _human(action, power_before=None):
+    # A human decision: snapshot first (undo pops it), then play
+    power = use_power if power_before is None else power_before
+    history.append((np.copy(board), player, list(game_result), dict(previous_coords), power))
+    return getNextState(action)
 
-    def pop_one_state():
-        global board, player, valids, game_result
-        if len(history) > 0:
-            prev = history.pop(0)
-            player = prev[0]
-            board = prev[1]
-            valids = g.getValidMoves(board, player)
-            game_result = [0] * 2
-            return True
-        return False
 
-    if pop_one_state():
-        if arePlayersHuman is not None:
-            while len(history) > 0 and not arePlayersHuman[player]:
-                pop_one_state()
-
-    _reset_interaction()
+def undo(*_):
+    # Pops the snapshot taken before the last human decision (AI moves since then are undone too)
+    global board, player, valids, game_result, previous_coords, use_power
+    if history:
+        board, player, game_result, previous_coords, use_power = history.pop()
+        valids = g.getValidMoves(board, player)
+    _reset_interaction(full_reset=False)
     return get_render_state()
 
 
@@ -119,14 +108,19 @@ def set_edit_mode(mode):
 def handle_action(actionName, *args):
     # Routes UI actions (clicks, power toggles) to the underlying logic
     global interaction_step, selected_worker_pos, selected_move_pos, selected_build_pos, edit_mode, use_power
-    
+
+    if actionName == "undo":
+        return undo()
+    if _end_game():
+        return get_render_state()
+
     if actionName == "togglePower":
-        use_power = args[0]
+        power_before, use_power = use_power, args[0]
         if interaction_step == 3:
             matches = _get_matching_actions(selected_build_pos[0], selected_build_pos[1])
             for action, p_val in matches:
                 if p_val == use_power:
-                    return getNextState(action)
+                    return _human(action, power_before)
         return get_render_state()
 
     if actionName == "click_cell":
@@ -142,11 +136,11 @@ def handle_action(actionName, *args):
                 interaction_step = 2
                 selected_move_pos = (y, x)
             elif (y, x) == selected_worker_pos:
-                _reset_interaction()
+                _reset_interaction(full_reset=False)
             elif _get_worker_id(y, x) != -1 and _has_valid_moves(y, x):
                 selected_worker_pos = (y, x)
             else:
-                _reset_interaction()
+                _reset_interaction(full_reset=False)
 
         elif interaction_step == 2:
             if _is_valid_build_target(y, x):
@@ -155,15 +149,15 @@ def handle_action(actionName, *args):
                     interaction_step = 3
                     selected_build_pos = (y, x)
                 elif len(matches) == 1:
-                    return getNextState(matches[0][0])
+                    return _human(matches[0][0])
             else:
-                _reset_interaction()
+                _reset_interaction(full_reset=False)
                 
         elif interaction_step == 3:
             if _is_valid_build_target(y, x):
                 selected_build_pos = (y, x)
             else:
-                _reset_interaction()
+                _reset_interaction(full_reset=False)
                 
         return get_render_state()
 
@@ -341,7 +335,7 @@ def get_render_state():
         'gameEnded': _end_game(),
         'winners': winners if _end_game() else [],
         'editMode': edit_mode,
-        'canUndo': (len(history) > 0 or interaction_step > 0),
+        'canUndo': len(history) > 0,
         'extra': {
             'p0_god': p0_god,
             'p1_god': p1_god,

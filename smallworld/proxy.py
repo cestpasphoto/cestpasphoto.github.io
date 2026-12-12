@@ -24,7 +24,7 @@ class dotdict(dict):
 
 # Global state variables for game mechanics and UI tracking
 g, board, mcts, player = None, None, None, 0
-history = []
+history = []         # snapshots taken before each human decision, never for an AI move
 
 game_started = False
 can_add_virtual_start_deploy = True
@@ -55,16 +55,39 @@ def init_game(numMCTSSims):
 
     return get_render_state()
 
-def undo(are_players_human):
-    # Reverts the board to the previous state for the current player
-    global player, interaction_step, previous_moves
-
-    revert_to_previous_move(player)
-    
+def undo(*_):
+    # Pops the snapshot taken before the last human decision (AI moves since then are undone too)
+    global board, player, game_started, can_add_virtual_start_deploy, interaction_step, previous_player, previous_moves
+    if history:
+        board, player, game_started, can_add_virtual_start_deploy, previous_player, previous_moves = history.pop()
     interaction_step = -1
-    previous_moves = []
-    
     return get_render_state()
+
+
+def _human(action):
+    # A human decision: snapshot first (undo pops it), then play. Undoing a decision that rolled the die
+    # is allowed: replaying it rolls again (random_seed 0 = true randomness).
+    if not _valids_ext()[action]:
+        return
+    history.append((np.copy(board), player, game_started, can_add_virtual_start_deploy, previous_player,
+                    [list(m) for m in previous_moves]))
+    try:
+        execute_move(action)
+    except Exception:
+        undo()        # leave no snapshot of a decision that did not happen
+        raise
+
+
+def _valids_ext():
+    # Engine moves, then the 2 virtual UI actions: "start redeploy" and "start game"
+    N, MR = NB_AREAS, MAX_REDEPLOY
+    valids = g.getValidMoves(board, player)      # also points g.board at `board`
+    # "Start redeploy" gathers the active people (one token left per area), as the engine does when
+    # the player starts its own redeploy. A defender only places the tokens it lost: no gathering.
+    defending = g.board.round_status[player, 4] == PHASE_DEFENSE_REDEPLOY
+    start_deploy = bool(can_add_virtual_start_deploy and not defending and any(valids[4*N + MR : 5*N + MR]))
+    return np.append(valids, [start_deploy, not game_started])
+
 
 def set_edit_mode(mode):
     # Stub to prevent JS crash if the edit mode toggle is triggered
@@ -78,6 +101,8 @@ def getNextState(action):
 def handle_action(action_name, *args):
     # Routes UI interactions (clicks on map, buttons, or deck) to the proper game action ID
     global interaction_step
+    if action_name == "undo":
+        return undo()
     
     N = NB_AREAS
     MR = MAX_REDEPLOY
@@ -87,7 +112,7 @@ def handle_action(action_name, *args):
         btn_id = int(args[0])
         interaction_step = btn_id
         if btn_id == 10: 
-            execute_move(5*N + MR + DS + 3)
+            _human(5*N + MR + DS + 3)
             
     elif action_name == "click_area":
         area = int(args[0])
@@ -99,12 +124,12 @@ def handle_action(action_name, *args):
         elif interaction_step == 8: action = area
         
         if action >= 0:
-            execute_move(action)
+            _human(action)
             
     elif action_name == "click_deck":
         deck_idx = int(args[0])
         action = 5*N + MR + deck_idx
-        execute_move(action)
+        _human(action)
         
     elif action_name == "confirm":
         action = -1
@@ -114,7 +139,7 @@ def handle_action(action_name, *args):
         elif interaction_step == 3: action = 5*N + MR + DS + 2 
         
         if action >= 0:
-            execute_move(action)
+            _human(action)
 
     return get_render_state()
 
@@ -133,6 +158,7 @@ def execute_move(action):
         pass 
     elif action == 5*N + MR + DS + 2: 
         previous_player = player
+        g.board.copy_state(board, False)    # gather below edits g.board in place: it must be `board`
         gather_current_ppl_but_one()
         can_add_virtual_start_deploy = False
     else:
@@ -149,7 +175,6 @@ def execute_move(action):
         curr_p, curr_id = getCurrentPlayerAndPeople()
         cur_ppl_type = getPplInfo(curr_p, curr_id)[1]
 
-        history.insert(0, [player, np.copy(board), action])
         board, player = g.getNextState(board, player, action)
 
         success = True
@@ -177,15 +202,11 @@ def get_render_state():
     global game_started, can_add_virtual_start_deploy, interaction_step, previous_player, previous_moves
 
     end = g.getGameEnded(board, player)
-    valids = g.getValidMoves(board, player)
+    valids_ext = _valids_ext()
     
     N = NB_AREAS
     MR = MAX_REDEPLOY
     DS = DECK_SIZE
-
-    valid_start_deploy = bool(can_add_virtual_start_deploy and any(valids[4*N + MR : 5*N + MR]))
-    valid_start = not game_started
-    valids_ext = np.append(valids, [valid_start_deploy, valid_start])
 
     allowed_btns = [
         bool(any(valids_ext[N : 2*N])),             
@@ -276,16 +297,6 @@ def changeDifficulty(numMCTSSims):
     # Adjusts AI search iterations
     global mcts
     mcts.args.numMCTSSims = numMCTSSims
-
-def revert_to_previous_move(player_asking_revert):
-    # Winds back the game history strictly for the designated player
-    global g, board, mcts, player, history
-    if len(history) > 0:
-        for index, state in enumerate(history):
-            if (state[0] == player_asking_revert) and (index+1 == len(history) or history[index+1][0] != player_asking_revert):
-                break
-        player, board = state[0], state[1]
-        history = history[index+1:]
 
 def getScore(p):
     return g.board.game_status[p, 6] + SCORE_OFFSET

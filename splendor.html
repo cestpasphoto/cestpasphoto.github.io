@@ -159,7 +159,7 @@
       <div class="ui hidden divider mobile hidden"></div>
       <div class="ui fluid large compact buttons" x-show="!$store.game.isLoading">
         <button class="ui basic icon button" 
-                @click="$store.game.act('undo', $store.game.arePlayersHuman)" 
+                @click="ui_undo()" 
                 :class="{ 'disabled': !$store.game.canUndo || $store.game.isThinking }">
           <i class="undo icon"></i>
         </button>
@@ -187,13 +187,13 @@
       <template x-for="(player, pIdx) in $store.game.view.players" :key="'player-'+pIdx">
         <div> <div class="ui hidden divider computer only"></div>
           <div class="ui horizontal divider" 
-               x-html="(pIdx === 0 ? 'You' : ($store.game.arePlayersHuman[pIdx] ? 'Player '+pIdx : 'AI '+pIdx)) + ' - ' + player.points + ' point' + (player.points > 1 ? 's' : '') + (player.noble_points > 0 ? ' (incl. ' + player.noble_points + ' <i class=\'chess queen icon\'></i>)' : '') + ' - ' + player.total_gems + ' <i class=\'gem icon\'></i>'">
+               x-html="($store.game.arePlayersHuman[pIdx] ? ($store.game.arePlayersHuman.filter(h => h).length === 1 ? 'You' : 'Player '+pIdx) : 'AI '+pIdx) + ' - ' + player.points + ' point' + (player.points > 1 ? 's' : '') + (player.noble_points > 0 ? ' (incl. ' + player.noble_points + ' <i class=\'chess queen icon\'></i>)' : '') + ' - ' + player.total_gems + ' <i class=\'gem icon\'></i>'">
           </div>
           <div class="ui very compact equal width center aligned grid">
             
             <template x-for="(gCount, gIdx) in player.gems" :key="'p'+pIdx+'-gem-'+gIdx">
               <div class="column">
-                <a href="#" @click.prevent="($store.game.currentPlayer === pIdx && pIdx === 0 && gIdx < 5) ? $store.game.act('click_and_render', 'gemback', gIdx) : null">
+                <a href="#" @click.prevent="($store.game.currentPlayer === pIdx && $store.game.arePlayersHuman[pIdx] && gIdx < 5) ? $store.game.act('click_and_render', 'gemback', gIdx) : null">
                   <template x-if="gCount > 0">
                     <svg class="svgS" viewBox="0 0 32 32">
                       <circle cx="50%" cy="50%" r="50%" :fill="colors[gIdx][1]" />
@@ -227,7 +227,7 @@
             <template x-for="(rCard, rIdx) in player.reserved" :key="'p'+pIdx+'-res-'+rIdx+rCard.toString()">
               <div class="column">
                 <a href="#" 
-                   @click.prevent="($store.game.currentPlayer === pIdx && pIdx === 0) ? $store.game.act('click_and_render', 'reserved', rIdx) : null"
+                   @click.prevent="($store.game.currentPlayer === pIdx && $store.game.arePlayersHuman[pIdx]) ? $store.game.act('click_and_render', 'reserved', rIdx) : null"
                    x-html="ui_renderCard(
                      rCard,
                      ($store.game.extra.sel_type === 'card' && $store.game.extra.sel_items[0] && $store.game.extra.sel_items[0][0] === -1 && $store.game.extra.sel_items[0][1] === rIdx) ? 'buy' : 'none',

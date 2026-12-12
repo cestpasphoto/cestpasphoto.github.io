@@ -17,8 +17,9 @@ among those who have not played this turn. Board.make_move() resolves every
 decision with a single legal option (last card of a turn, last stack type left);
 _play() replays that loop move by move so that the journal shows them.
 
-Undo. A snapshot is taken before each human card take, never before a stack
-choice: undo never lets a human redraw the cards of the turn being played.
+Undo. A snapshot is taken before each human decision, stack choices included:
+undo can go back before a draw, and replaying the decision draws again (true
+randomness), so undo never reveals a future draw.
 """
 import base64
 import json
@@ -63,7 +64,7 @@ player = 0           # seat that must act next
 ply = 0              # count of actions submitted to Game.getNextState so far, == Arena's `it`
 mcts = None
 eng = rd = None      # scratch boards owned by this module
-history = []         # snapshots taken before each human card take
+history = []         # snapshots taken before each human decision
 events = []          # journal, see _ev()
 next_id = 1
 marks = [0] * P      # per seat: last event id after that seat's latest card take
@@ -124,8 +125,7 @@ def handle_action(action_name, *args):
     elif action_name == 'play':
         a = int(args[0])
         if _legal(a):
-            if a < NN:
-                _snapshot()
+            _snapshot()
             _play(a)
             sel = None
     return get_render_state()

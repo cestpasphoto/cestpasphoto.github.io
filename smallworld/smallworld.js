@@ -252,7 +252,7 @@ function ui_displayDiplomacyBtn(pIdx, pplIdx) {
   if (!store.extra || !store.extra.selectingDiplomacy) return false;
   const curPlayPpl = store.view.currentPlayerInfo;
   const relativePly = (pIdx - curPlayPpl[0] + numPlayers) % numPlayers;
-  return (relativePly !== 0) && (pplIdx === 2) && store.extra.validMoves[90 + relativePly];
+  return (relativePly !== 0) && (pplIdx === 2) && store.extra.validMoves[3 * nbAreas + relativePly];
 }
 
 // Submits a diplomatic action targeting a specific player
@@ -338,10 +338,12 @@ function ui_isAreaClickable(aIdx) {
   const extra = Alpine.store('game').extra;
   if (!extra || !extra.validMoves) return false;
   let step = extra.selectedBtn;
-  if (step === 0) return extra.validMoves[30 + aIdx];   
-  if (step === 1) return extra.validMoves[60 + aIdx];   
-  if (step === 2) return extra.validMoves[90 + aIdx];   
-  if (step === 4) return extra.validMoves[128 + aIdx];  
+  // action layout (SmallworldLogicNumba): abandon, attack, people power, special power: nbAreas each,
+  // then MAX_REDEPLOY (8) redeploy amounts, then redeploy on an area
+  if (step === 0) return extra.validMoves[nbAreas + aIdx];   
+  if (step === 1) return extra.validMoves[2 * nbAreas + aIdx];   
+  if (step === 2) return extra.validMoves[3 * nbAreas + aIdx];   
+  if (step === 4) return extra.validMoves[4 * nbAreas + 8 + aIdx];  
   if (step === 8) return extra.validMoves[aIdx];        
   return false;
 }
@@ -437,3 +439,9 @@ window.addEventListener('load', () => {
         });
     });
 });
+// Undo stays available once the game is over (game.js's act() refuses it then)
+function ui_undo() {
+  const s = Alpine.store('game');
+  if (s.isLoading || s.isThinking || !s.canUndo) return;
+  update_store(pyProxy.handle_action('undo'));
+}

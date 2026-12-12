@@ -25,7 +25,7 @@ class dotdict(dict):
 
 def init_game(numMCTSSims):
     # Initializes the main game environment, MCTS agent, and clears history.
-    global g, board, mcts, player, history, edit_mode
+    global g, board, mcts, player, history, edit_mode, last_played
 
     g = Game()
     board = g.getInitBoard()
@@ -34,8 +34,10 @@ def init_game(numMCTSSims):
 
     mcts = MCTS(g, None, mcts_args)
     player = 0
-    history = []
+    history = []         # snapshots taken before each human decision, never for an AI move
+    last_played = None   # (player, action) of the latest move, for highlights
     edit_mode = 0
+    reset_selection()
     
     return get_render_state()
 
@@ -46,10 +48,10 @@ def changeDifficulty(numMCTSSims):
         mcts.args.numMCTSSims = numMCTSSims
 
 def getNextState(action):
-    # Applies a move to the board, advances the player turn, and saves history.
-    global g, board, mcts, player, history
+    # Applies a move to the board (AI loop of game.js, or confirm_action) and advances the player turn.
+    global g, board, mcts, player, last_played
     
-    history.insert(0, [player, np.copy(board), action])
+    last_played = (int(player), int(action))
     board, player = g.getNextState(board, player, action)
     
     return get_render_state()
@@ -175,13 +177,11 @@ def _get_move_short_desc():
     return "none"
 
 def _get_last_action_details():
-    # Extracts the latest move from the ledger to drive UI styling highlights.
-    global history
-    
-    if not history:
+    # Extracts the latest move to drive UI styling highlights.
+    if last_played is None:
         return ["none", -1]
         
-    last_move = int(history[0][2])
+    last_move = last_played[1]
     if last_move < 0:
         return ["none", -1]
     
@@ -216,9 +216,6 @@ def handle_action(action_name, *args):
     elif action_name == "confirm_action":
         return confirm_action()
     elif action_name == "undo":
-        if len(args) > 0:
-            humans = args[0].to_py() if hasattr(args[0], 'to_py') else args[0]
-            return undo(humans)
         return undo()
     elif action_name == "filter_cards":
         global editor_matching_cards
@@ -246,31 +243,19 @@ def confirm_action():
         return get_render_state()
         
     move = _get_move_index()
-    _ = getNextState(move) 
+    history.append((np.copy(board), player, last_played))   # snapshot before the human decision
+    _ = getNextState(move)      # undo stays possible after a draw: replaying draws again (random_seed 0)
     
     reset_selection()
     return get_render_state()
 
-def undo(are_players_human=None):
-    # Traverses the history stack backwards until encountering a human player turn.
-    global board, player, history
+def undo(*_):
+    # Pops the snapshot taken before the last human decision (AI moves since then are undone too).
+    global board, player, last_played
     
-    if are_players_human is None:
-        are_players_human = [True, True, True]
-        
-    if len(history) > 0:
-        index_to_restore = 0
-        for index, state in enumerate(history):
-            p = int(state[0])
-            if are_players_human[p] and (index+1 == len(history) or history[index+1][0] != p):
-                index_to_restore = index
-                break
-                
-        state = history[index_to_restore]
-        player = state[0]
-        board = np.copy(state[1])
-        history = history[index_to_restore+1:]
-        reset_selection()
+    if history:
+        board, player, last_played = history.pop()
+    reset_selection()
         
     return get_render_state()
 
@@ -376,6 +361,9 @@ def get_render_state():
     
     if g is None or board is None:
         return json.dumps({"viewData": {}, "extra": {}})
+    # The view below reads g.board: make it describe `board` (and not the MCTS scratch state, nor a
+    # state undone since). No copy, so the editor's changes of g.board still apply to `board`.
+    g.board.copy_state(board, False)
         
     num_players = g.num_players
 
@@ -431,7 +419,7 @@ def get_render_state():
         "can_confirm": _is_selection_valid(),
         "move_desc": _get_move_short_desc(),
         "last_action": _get_last_action_details(),
-        "previous_player": int(history[0][0]) if history else -1,
+        "previous_player": last_played[0] if last_played is not None else -1,
         "matching_cards": editor_matching_cards,
     }
 

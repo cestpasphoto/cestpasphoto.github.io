@@ -16,9 +16,9 @@ Train Station choice, actions 21/22, or the Radio Tower reroll, action 19).
 Board keeps in column 1 the state just before the latest roll, so the journal
 reads every roll's income as column 0 - column 1.
 
-Undo. A snapshot is taken before each human buy/pass (actions 0-18, 20), i.e.
-after the human's own roll: undo never lets a human redraw the dice of the turn
-being played.
+Undo. A snapshot is taken before each human decision, rolls included (Train
+Station choice 21/22, Radio Tower reroll 19): undo can go back before a roll,
+and replaying the decision rolls again (true randomness).
 """
 import base64
 import json
@@ -132,8 +132,7 @@ def handle_action(action_name, *args):
     elif action_name == 'play':
         a = int(args[0])
         if _legal(a):
-            if a < A_REROLL or a == A_PASS:
-                _snapshot()
+            _snapshot()
             _play(a)
             sel = -1
     return get_render_state()

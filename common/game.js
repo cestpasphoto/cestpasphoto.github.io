@@ -254,7 +254,7 @@ async function check_ai_turn() {
 
 async function execute_ai_move() {
     const store = Alpine.store('game');
-    if (is_nextplayer_human()) return; 
+    if (store.isThinking || is_nextplayer_human()) return; 
 
     store.statusMessage = "AI is thinking...";
     store.isThinking = true;

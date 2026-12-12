@@ -26,7 +26,7 @@ class dotdict(dict):
 # -------------------------------------------------------------------------
 
 def init_game(numMCTSSims):
-    global g, board, mcts, player, history, edit_mode
+    global g, board, mcts, player, history, edit_mode, last_played
     
     g = Game()
     board = g.getInitBoard()
@@ -35,7 +35,8 @@ def init_game(numMCTSSims):
 
     mcts = MCTS(g, None, mcts_args)
     player = 0
-    history = []
+    history = []         # snapshots taken before each human decision, never for an AI move
+    last_played = -1     # player of the latest move, for highlights
     edit_mode = 0
     
     reset_selection()
@@ -47,9 +48,10 @@ def changeDifficulty(numMCTSSims):
         mcts.args.numMCTSSims = numMCTSSims
 
 def getNextState(action):
-    global g, board, mcts, player, history
+    # Applies a move (AI loop of game.js, or confirm_action) and advances the player turn
+    global g, board, mcts, player, last_played
     
-    history.insert(0, [player, np.copy(board), action])
+    last_played = int(player)
     board, player = g.getNextState(board, player, action)
     
     return get_render_state()
@@ -213,37 +215,21 @@ def handle_action(action_name, *args):
     elif action_name == "confirm_action":
         if _is_selection_valid():
             move = _get_move_index()
+            history.append((np.copy(board), player, last_played))   # snapshot before the human decision
             _ = getNextState(move)
             reset_selection()
             
     elif action_name == "undo":
-        if len(args) > 0:
-            humans = args[0].to_py() if hasattr(args[0], 'to_py') else args[0]
-            return undo(humans)
         return undo()
         
     return get_render_state()
 
-def undo(are_players_human=None):
-    global board, player, history
-    
-    if are_players_human is None:
-        are_players_human = [True, True, True, True]
-        
-    if len(history) > 0:
-        index_to_restore = 0
-        for index, state in enumerate(history):
-            p = int(state[0])
-            if are_players_human[p] and (index+1 == len(history) or history[index+1][0] != p):
-                index_to_restore = index
-                break
-                
-        state = history[index_to_restore]
-        player = state[0]
-        board = np.copy(state[1])
-        history = history[index_to_restore+1:]
-        reset_selection()
-        
+def undo(*_):
+    # Pops the snapshot taken before the last human decision (AI moves since then are undone too)
+    global board, player, last_played
+    if history:
+        board, player, last_played = history.pop()
+    reset_selection()
     return get_render_state()
 
 # -------------------------------------------------------------------------
@@ -255,6 +241,9 @@ def get_render_state():
     
     if g is None or board is None:
         return json.dumps({"viewData": {}, "extra": {}})
+    # The view below reads g.board: make it describe `board` (and not the MCTS scratch state, nor a
+    # state undone since)
+    g.board.copy_state(board, False)
         
     cs_size = get_constr_site_size()
     city_size = get_city_size()
@@ -316,7 +305,7 @@ def get_render_state():
         "ghost_hexes": _get_selected_hexes(),
         "can_confirm": _is_selection_valid(),
         "action_message": _get_move_short_desc(),
-        "previous_player": int(history[0][0]) if history else -1,
+        "previous_player": last_played,
     }
 
     end_status = g.getGameEnded(board, player)
