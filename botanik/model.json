@@ -1,11 +1,11 @@
 {
  "eval": {
-  "numMCTSSims": 800,
+  "numMCTSSims": 400,
   "cpuct": 1.25,
   "fpu": 0.1,
   "fpu_root": 0.0,
   "universes": 1,
   "tool": "tune_eval v1",
-  "tuned_at": "2026-12-02T04:01:28+01:00"
+  "tuned_at": "2026-12-22T06:49:32+01:00"
  }
 }
