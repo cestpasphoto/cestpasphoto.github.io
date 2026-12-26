@@ -39,7 +39,7 @@ edit_mode = 0
 
 
 def init_game(numMCTSSims):
-    global g, board, mcts, player, history, valids, game_result
+    global g, board, mcts, player, history, valids, game_result, edit_mode
     
     g = Game()
     board = g.getInitBoard()
@@ -51,6 +51,7 @@ def init_game(numMCTSSims):
     history = []
     valids = g.getValidMoves(board, player)
     game_result = [0] * 2
+    edit_mode = 0
     
     _reset_interaction()
     return get_render_state()

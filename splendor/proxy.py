@@ -406,10 +406,11 @@ def get_render_state():
             c2 = g.board.players_reserved[6*p + 2*i + 1]
             p_data["reserved"].append(_convertCardToJS(c1, c2))
             
-        for i in range(3):
-            if g.board.players_nobles[3*p + i].sum() > 0:
-                p_data["nobles"].append(_convertTokensToJS(g.board.players_nobles[3*p + i])[:3])
-                p_data["noble_points"] = int(g.board.players_nobles[3*p:3*p+3, 6].sum())
+        n = g.board.num_nobles   # rows per player in players_nobles: number of players + 1
+        for i in range(n):
+            if g.board.players_nobles[n*p + i].sum() > 0:
+                p_data["nobles"].append(_convertTokensToJS(g.board.players_nobles[n*p + i])[:3])
+                p_data["noble_points"] = int(g.board.players_nobles[n*p:n*(p+1), 6].sum())
 
         view["players"].append(p_data)
         
@@ -511,9 +512,11 @@ def changeDeckCard(tier, color, points, selectedIndexInList, locationIndex, lapi
         new_is_in_deck = (deck_cards[newCardY] > 0)
         
         if index_visible.size > 0 or index_reserved.size > 0:
-            new_i = index_visible[0] if index_visible.size else index_reserved[0]
-            g.board.cards_tiers[[old_i  , new_i  ], :] = g.board.cards_tiers[[new_i  , old_i  ], :]
-            g.board.cards_tiers[[old_i+1, new_i+1], :] = g.board.cards_tiers[[new_i+1, old_i+1], :]
+            # Swap with the other visible card, or with the card reserved by a player
+            source, new_i = (g.board.cards_tiers, index_visible[0]) if index_visible.size else (g.board.players_reserved, index_reserved[0])
+            old_rows = np.copy(oldCard)
+            g.board.cards_tiers[old_i:old_i+2, :] = source[new_i:new_i+2, :]
+            source[new_i:new_i+2, :] = old_rows
         else:
             g.board.cards_tiers[old_i  , :] = newCard[0, :]
             g.board.cards_tiers[old_i+1, :] = newCard[1, :]
@@ -553,6 +556,6 @@ def changeNoble(index, nobleId, assignedPlayer):
     
     g.board.nobles[index, :] = np_all_nobles[nobleId, :] if assignedPlayer < 0 else 0
     for p in range(g.num_players):
-        g.board.players_nobles[3*p+index, :] = np_all_nobles[nobleId, :] if assignedPlayer == p else 0
+        g.board.players_nobles[g.board.num_nobles*p+index, :] = np_all_nobles[nobleId, :] if assignedPlayer == p else 0
 
     return get_render_state()

@@ -289,7 +289,7 @@
 
         <div x-show="step === 'noble'">
           <div class="ui equal width compact center aligned grid">
-            <template x-for="s in [0,1,2]">
+            <template x-for="(_, s) in $store.game.view.nobles">
               <div class="column">
                 <a href="#" @click.prevent="n_slot = s" 
                    x-html="ui_renderNoble(n_ids[s] >= 0 ? all_nobles[n_ids[s]] : null, n_slot === s, 'svgS')">
@@ -364,7 +364,7 @@
       // --- State Variables ---
       step: 'card',
       c_tier: 0, c_index: 0, c_color: 0, c_pts: 0,
-      n_slot: 0, n_assigns: [-1,-1,-1], n_ids: [-2,-2,-2],
+      n_slot: 0, n_assigns: [], n_ids: [],   // one entry per noble slot (number of players + 1)
       g_player: -1,
 
       // --- Initialization ---
@@ -414,8 +414,8 @@
         this.step = 'noble';
         this.n_slot = 0;
         let v_nobles = Alpine.store('game').view.nobles;
-        for(let i=0; i<3; i++) {
-            if (i < v_nobles.length && v_nobles[i].length > 0) {
+        for(let i=0; i<v_nobles.length; i++) {
+            if (v_nobles[i].length > 0) {
                 this.n_ids[i] = this.findNobleId(v_nobles[i]);
             } else {
                 this.n_ids[i] = -1; 
@@ -431,8 +431,9 @@
       },
 
       commitNoble() {
+         if (this.n_ids[this.n_slot] < 0) return;   // already won: choose the noble first
          Alpine.store('game').act('change_noble', this.n_slot, this.n_ids[this.n_slot], this.n_assigns[this.n_slot]);
-         if (this.n_slot < ($store.game.view.players.length - 1)) this.n_slot++; else this.gotoGem();
+         if (this.n_slot < this.n_ids.length - 1) this.n_slot++; else this.gotoGem();
       },
 
       // --- Gem/Tokens Editing Logic ---
